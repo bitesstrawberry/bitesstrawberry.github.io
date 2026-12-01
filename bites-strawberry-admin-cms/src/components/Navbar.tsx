@@ -43,9 +43,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenOrderModal }) => {
   const navLinks = [
     { id: 'beranda', label: 'Beranda' },
     { id: 'produk', label: 'Produk' },
+    { id: 'promo', label: 'Promo' },
     { id: 'tentang', label: 'Tentang Kami' },
     { id: 'galeri', label: 'Galeri' },
-    { id: 'promo', label: 'Promo' },
     { id: 'faq', label: 'FAQ' },
   ];
 
