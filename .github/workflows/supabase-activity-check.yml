@@ -1,0 +1,59 @@
+name: Supabase activity check for BITE'S Strawberry
+
+on:
+  schedule:
+    # 08:23 and 20:23 WIB (UTC+7). Real, read-only Data API queries.
+    - cron: '23 1,13 * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/supabase-activity-check.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-activity-check
+  cancel-in-progress: true
+
+jobs:
+  read-public-content:
+    name: Read public BITE'S content without changing data
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Query real Supabase tables through Data API
+        shell: bash
+        env:
+          SUPABASE_URL: https://fytsueuehzfplicjqcvx.supabase.co
+          # Publishable key is intended for browser/client use and already
+          # exists in the website's public Supabase client configuration.
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_BjRhaMUJjWEe4nyFbwDC3w_P27njsI6
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+
+          for table in site_products site_outlets site_gallery; do
+            status="$(curl --silent --show-error --location \
+              --retry 3 --retry-all-errors --retry-delay 2 \
+              --output "$response_file" --write-out '%{http_code}' \
+              "${SUPABASE_URL}/rest/v1/${table}?select=id&limit=1" \
+              --header "apikey: ${SUPABASE_PUBLISHABLE_KEY}" \
+              --header 'Accept: application/json')"
+
+            if [[ "$status" != "200" ]]; then
+              echo "Supabase query failed for ${table}: HTTP ${status}"
+              cat "$response_file"
+              exit 1
+            fi
+
+            echo "Supabase read OK: ${table} (HTTP 200)"
+          done
+
+          echo "Completed three read-only queries. No rows were inserted, updated, or deleted."
