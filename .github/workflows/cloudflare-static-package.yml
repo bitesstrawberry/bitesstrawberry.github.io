@@ -1,0 +1,74 @@
+name: Build BITE'S Strawberry Cloudflare drag-and-drop package
+
+on:
+  push:
+    branches:
+      - cloudflare-static-package
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-static-package
+  cancel-in-progress: true
+
+jobs:
+  build-static-site:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bites-strawberry-admin-cms
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: bites-strawberry-admin-cms/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Verify TypeScript
+        run: npm run lint
+
+      - name: Build optimized production site
+        run: npm run build
+
+      - name: Add Cloudflare Pages security and cache headers
+        shell: bash
+        run: |
+          cat > dist/_headers <<'EOF'
+          /*
+            X-Content-Type-Options: nosniff
+            Referrer-Policy: strict-origin-when-cross-origin
+            Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+          /assets/*
+            Cache-Control: public, max-age=31536000, immutable
+
+          /bites-logo.webp
+            Cache-Control: public, max-age=31536000
+          EOF
+
+      - name: Verify deployable output
+        shell: bash
+        run: |
+          test -s dist/index.html
+          test -d dist/assets
+          echo "Output files:"
+          find dist -maxdepth 2 -type f -printf '%P (%k KB)\n' | sort
+          echo "Total size:"
+          du -sh dist
+
+      - name: Upload Cloudflare static files
+        uses: actions/upload-artifact@v4
+        with:
+          name: bites-strawberry-cloudflare-static
+          path: bites-strawberry-admin-cms/dist/
+          if-no-files-found: error
+          retention-days: 30
